@@ -2,7 +2,8 @@
 
 AAC import/playback and export for DaVinci Resolve Studio on Linux x86-64.
 The default build packages two plugins: the experimental decoder bridge and
-the existing FDK-AAC export plugin with our ESDS descriptor correction.
+the existing FDK-AAC export plugin with our `esds` correction (ADTS packets, so
+Resolve's muxer writes the AudioSpecificConfig).
 Resolve extracts compressed packets; the plugin decodes them with statically
 linked FDK-AAC. Guarded startup hooks connect the MP4/MOV and MKV readers to
 Resolve's plugin decoder interface **in memory**. Application files remain unchanged.

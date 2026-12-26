@@ -12,7 +12,7 @@ source repository. The SDK documents distribution of compiled codec plugins.
 
 AAC export support, included in default builds, is built from hexitnz's
 Resolve-Linux-Studio-AAC-FDK-Encoder-plugin, pinned in sources.lock.json, with
-the small ESDS descriptor correction in packaging/encoder-esds.patch. Releases
+the small ADTS/ESDS correction in packaging/encoder-esds.patch. Releases
 that include it also contain its original MIT license and source archive.
 
 The original project code is licensed under the GNU General Public License

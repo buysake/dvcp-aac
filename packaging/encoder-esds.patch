@@ -1,14 +1,13 @@
 diff --git a/src/aac_encoder.cpp b/src/aac_encoder.cpp
-index 451db15..b9ebc6c 100644
+index 451db15..d1a9c89 100644
 --- a/src/aac_encoder.cpp
 +++ b/src/aac_encoder.cpp
-@@ -22,6 +22,23 @@ static const int32_t kDefaultBitRateKbps = 192;
+@@ -22,6 +22,22 @@ static const int32_t kDefaultBitRateKbps = 192;
  // reject or that would produce poor-quality output for this format.
  static const std::vector<int32_t> kAllowedBitRatesKbps = { 96, 128, 160, 192, 224, 256, 320 };
  
-+// Resolve's audio writer expects an MPEG-4 ES_Descriptor cookie, matching
-+// the cookie its QuickTime reader returns. A bare two-byte ASC is not an
-+// esds descriptor and can disappear when the host builds the MP4 sample entry.
++// Wrap the AudioSpecificConfig in an MPEG-4 ES_Descriptor, the format that the
++// 'esds' magic cookie type denotes.
 +static std::vector<uint8_t> MakeESDS(const uint8_t* asc, size_t size, uint32_t bitrate)
 +{
 +    if (!asc || size == 0 || size > 64) return {};
@@ -26,8 +25,40 @@ index 451db15..b9ebc6c 100644
  class UIAACSettingsController
  {
  public:
-@@ -484,14 +501,14 @@ StatusCode AACEncoder::DoOpen(HostBufferRef* p_pBuff)
-     // config blob to write verbatim instead of inferring its own.
+@@ -398,7 +414,12 @@ StatusCode AACEncoder::DoOpen(HostBufferRef* p_pBuff)
+         return errFail;
+     }
+ 
+-    paramErr = aacEncoder_SetParam(m_hEncoder, AACENC_TRANSMUX, TT_MP4_RAW);
++    // Resolve 21.0.4 stores the plugin's magic cookie but never passes it to its
++    // MP4/MOV muxer, so raw AAC ends up with an esds that has no
++    // AudioSpecificConfig and strict players (e.g. iPhone) stay silent.
++    // Resolve muxes with its bundled libavformat, which detects ADTS packets,
++    // strips the headers and derives the AudioSpecificConfig from them.
++    paramErr = aacEncoder_SetParam(m_hEncoder, AACENC_TRANSMUX, TT_MP4_ADTS);
+     if (paramErr != AACENC_OK)
+     {
+         g_Log(logLevelError, "AAC Plugin :: Failed to set transmux (err %d)", paramErr);
+@@ -469,29 +490,19 @@ StatusCode AACEncoder::DoOpen(HostBufferRef* p_pBuff)
+ 
+     g_Log(logLevelInfo, "AAC Plugin :: Time base declared as 1/%u (sample-accurate PTS/Duration)", m_SampleRate);
+ 
+-    // We requested TT_MP4_RAW transport, which means FDK-AAC emits bare AAC
+-    // frames with NO in-band ADTS/LATM header describing sample rate or
+-    // object type. Without that, Resolve's MP4 muxer has no authoritative
+-    // source for the AudioSpecificConfig it must write into the esds box,
+-    // and falls back to its own internal default/guess -- which is why the
+-    // exported file reported 64000 Hz / AAC LTP (mp4a-40-4) even though our
+-    // encoder log confirms FDK-AAC itself was correctly configured for
+-    // 48000 Hz / AAC-LC (mp4a-40-2) the entire time.
+-    //
+-    // aacEncInfo() computes the real AudioSpecificConfig for us in
+-    // info.confBuf/info.confSize -- we just weren't forwarding it. Setting
+-    // it here via pIOPropMagicCookie gives the muxer the authoritative
+-    // config blob to write verbatim instead of inferring its own.
++    // Also publish the AudioSpecificConfig through the documented magic cookie
++    // property, for hosts that honour it. Resolve 21.0.4 does not; there the
++    // esds is filled from the ADTS headers (see AACENC_TRANSMUX above).
      if (info.confSize > 0 && info.confSize <= sizeof(info.confBuf))
      {
 -        m_MagicCookie.assign(info.confBuf, info.confBuf + info.confSize);
